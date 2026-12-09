@@ -301,7 +301,9 @@
     const h = await _sha256(pw);
     if (h === _ADMIN_HASH) {
       sessionStorage.setItem(_SK, '1');
+      sessionStorage.setItem('uno_admin_key', pw);
       document.getElementById('adminGate').classList.remove('visible');
+      loadData();
     } else {
       msg.textContent = 'Felaktigt lösenord.';
       document.getElementById('adminPw').value = '';
@@ -311,7 +313,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('adminPw').addEventListener('keydown', e => { if(e.key==='Enter') checkAdmin(); });
-    if (sessionStorage.getItem(_SK) !== '1') {
+    if (sessionStorage.getItem(_SK) !== '1' || !sessionStorage.getItem('uno_admin_key')) {
       document.getElementById('adminGate').classList.add('visible');
     }
   });
@@ -395,7 +397,9 @@
 </div>
 
 <script>
-  const SHEET_ID = '1RckDX52xOjN8lnXz0hmnFVvqgPFYishrzjMMPPt62KQ';
+  // Data hämtas från n8n (Uno Statistik API) med adminnyckeln. Servern kontrollerar nyckeln
+  // och skickar bara datum, kanal, tokens och kostnad, aldrig meddelandetexter.
+  const STATS_URL = 'https://n8n.powersales.se/webhook/uno-statistik-data';
   let costChart, channelChart;
 
   function todayStr() { return new Date().toLocaleDateString('sv-SE'); }
@@ -408,25 +412,18 @@
     const errEl = document.getElementById('error');
     errEl.style.display = 'none';
     try {
-      const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=Blad1&cachebust=${Date.now()}`;
-      const text = await fetch(url).then(r => r.text());
-      const json = JSON.parse(text.match(/setResponse\(([\s\S]+)\)/)[1]);
-      const cols = json.table.cols.map(c => c.label);
-      const idx = {};
-      cols.forEach((c, i) => idx[c] = i);
-
-      const rows = json.table.rows
-        .filter(r => r.c[idx['Date']]?.v || r.c[idx['Date']]?.f)
-        .map(r => {
-          const dateVal = r.c[idx['Date']]?.f || r.c[idx['Date']]?.v || '';
-          return {
-            date:    typeof dateVal === 'string' ? dateVal.substring(0, 10) : '',
-            channel: r.c[idx['Channel']]?.v || '',
-            tokens:  Number(r.c[idx['TotalTokenEst']]?.v) || 0,
-            cost:    Number(r.c[idx['PublCostEst']]?.v) || Number(r.c[idx['CostEst']]?.v) || 0,
-          };
-        })
-        .filter(r => r.date.length === 10);
+      const key = sessionStorage.getItem('uno_admin_key');
+      if (!key) return;
+      const res = await fetch(STATS_URL, { headers: { 'x-uno-key': key }, cache: 'no-store' });
+      if (res.status === 403) {
+        sessionStorage.removeItem(_SK);
+        sessionStorage.removeItem('uno_admin_key');
+        document.getElementById('adminGate').classList.add('visible');
+        return;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const rows = (json.rows || []).filter(r => typeof r.date === 'string' && r.date.length === 10);
 
       const today   = todayStr();
       const weekAgo = dateNDaysAgo(7);
