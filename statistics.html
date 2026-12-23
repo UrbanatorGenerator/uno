@@ -286,28 +286,37 @@
 </script>
 
 <script>
-  const _ADMIN_HASH = 'ad0bab79657b16344b5d26081b71128bbedc547ddd4f9f675ba52ec5b7386926';
   const _SK = 'uno_admin_ok';
 
-  async function _sha256(s) {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
-  }
-
+  // Lösenordet kontrolleras av n8n, inte här. Lägg aldrig lösenordet eller ett avtryck av det i den här filen.
   async function checkAdmin() {
-    const pw = document.getElementById('adminPw').value;
+    const pwEl = document.getElementById('adminPw');
     const msg = document.getElementById('adminMsg');
-    if (!pw) return;
-    const h = await _sha256(pw);
-    if (h === _ADMIN_HASH) {
+    const btn = document.querySelector('.admin-btn');
+    const pw = pwEl.value;
+    if (!pw || btn.disabled) return;
+    btn.disabled = true;
+    msg.textContent = 'Kontrollerar...';
+    try {
+      const res = await fetch(STATS_URL, { headers: { 'x-uno-key': pw }, cache: 'no-store' });
+      if (res.status === 403) {
+        msg.textContent = 'Felaktigt lösenord.';
+        pwEl.value = '';
+        pwEl.focus();
+        return;
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       sessionStorage.setItem(_SK, '1');
       sessionStorage.setItem('uno_admin_key', pw);
+      pwEl.value = '';
+      msg.textContent = '';
       document.getElementById('adminGate').classList.remove('visible');
       loadData();
-    } else {
-      msg.textContent = 'Felaktigt lösenord.';
-      document.getElementById('adminPw').value = '';
-      document.getElementById('adminPw').focus();
+    } catch (e) {
+      msg.textContent = 'Kunde inte nå Uno. Försök igen.';
+      console.error(e);
+    } finally {
+      btn.disabled = false;
     }
   }
 
