@@ -286,8 +286,11 @@
 </script>
 
 <!-- Admin Gate Auth -->
+<script src="uno-auth.js"></script>
 <script>
   const _SK = 'uno_admin_ok';
+  const _KK = 'uno_login_key'; // härledd nyckel, aldrig själva lösenordet
+  sessionStorage.removeItem('uno_admin_key'); // äldre version sparade lösenordet här
   const PIPELINE_URL = 'https://n8n.powersales.se/webhook/pipeline-data';
 
   // Lösenordet kontrolleras av n8n, inte här. Lägg aldrig lösenordet eller ett avtryck av det i den här filen.
@@ -300,7 +303,8 @@
     btn.disabled = true;
     msg.textContent = 'Kontrollerar...';
     try {
-      const res = await fetch(PIPELINE_URL, { headers: { 'x-uno-key': pw }, cache: 'no-store' });
+      const key = await UnoAuth.keyFromPassword(pw);
+      const res = await fetch(PIPELINE_URL, { headers: { 'x-uno-key': await UnoAuth.proof(key, 'pipeline-data') }, cache: 'no-store' });
       if (res.status === 403) {
         msg.textContent = 'Felaktigt lösenord.';
         pwEl.value = '';
@@ -309,7 +313,7 @@
       }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       sessionStorage.setItem(_SK, '1');
-      sessionStorage.setItem('uno_admin_key', pw);
+      sessionStorage.setItem(_KK, key);
       pwEl.value = '';
       msg.textContent = '';
       document.getElementById('adminGate').classList.remove('visible');
@@ -325,7 +329,7 @@
 
   function signOut() {
     sessionStorage.removeItem(_SK);
-    sessionStorage.removeItem('uno_admin_key');
+    sessionStorage.removeItem(_KK);
     document.getElementById('mainContent').style.display = 'none';
     document.getElementById('adminGate').classList.add('visible');
     document.getElementById('adminPw').value = '';
@@ -334,7 +338,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('adminPw').addEventListener('keydown', e => { if(e.key==='Enter') checkAdmin(); });
-    if (sessionStorage.getItem(_SK) === '1') {
+    if (sessionStorage.getItem(_SK) === '1' && sessionStorage.getItem(_KK)) {
       document.getElementById('mainContent').style.display = 'block';
       setTimeout(loadPipeline, 50);
     } else {
@@ -358,7 +362,7 @@
 
     try {
       const res = await fetch(PIPELINE_URL, {
-        headers: { 'x-uno-key': sessionStorage.getItem('uno_admin_key') || '' }
+        headers: { 'x-uno-key': await UnoAuth.proof(sessionStorage.getItem(_KK) || '-', 'pipeline-data') }
       });
       if (res.status === 403) { signOut(); throw new Error('Sessionen har gått ut – logga in igen.'); }
       if (!res.ok) throw new Error('HTTP ' + res.status);

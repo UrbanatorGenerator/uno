@@ -285,8 +285,11 @@
   document.addEventListener('keydown', e => { if(e.key==='Escape'){ closeMenu(); document.getElementById('aboutModal').style.display='none'; document.getElementById('gdprModal').style.display='none'; document.getElementById('dashModal').style.display='none'; }});
 </script>
 
+<script src="uno-auth.js"></script>
 <script>
   const _SK = 'uno_admin_ok';
+  const _KK = 'uno_login_key'; // härledd nyckel, aldrig själva lösenordet
+  sessionStorage.removeItem('uno_admin_key'); // äldre version sparade lösenordet här
 
   // Lösenordet kontrolleras av n8n, inte här. Lägg aldrig lösenordet eller ett avtryck av det i den här filen.
   async function checkAdmin() {
@@ -298,7 +301,8 @@
     btn.disabled = true;
     msg.textContent = 'Kontrollerar...';
     try {
-      const res = await fetch(STATS_URL, { headers: { 'x-uno-key': pw }, cache: 'no-store' });
+      const key = await UnoAuth.keyFromPassword(pw);
+      const res = await fetch(STATS_URL, { headers: { 'x-uno-key': await UnoAuth.proof(key, 'uno-statistik-data') }, cache: 'no-store' });
       if (res.status === 403) {
         msg.textContent = 'Felaktigt lösenord.';
         pwEl.value = '';
@@ -307,7 +311,7 @@
       }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       sessionStorage.setItem(_SK, '1');
-      sessionStorage.setItem('uno_admin_key', pw);
+      sessionStorage.setItem(_KK, key);
       pwEl.value = '';
       msg.textContent = '';
       document.getElementById('adminGate').classList.remove('visible');
@@ -322,7 +326,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('adminPw').addEventListener('keydown', e => { if(e.key==='Enter') checkAdmin(); });
-    if (sessionStorage.getItem(_SK) !== '1' || !sessionStorage.getItem('uno_admin_key')) {
+    if (sessionStorage.getItem(_SK) !== '1' || !sessionStorage.getItem(_KK)) {
       document.getElementById('adminGate').classList.add('visible');
     }
   });
@@ -421,12 +425,12 @@
     const errEl = document.getElementById('error');
     errEl.style.display = 'none';
     try {
-      const key = sessionStorage.getItem('uno_admin_key');
+      const key = sessionStorage.getItem(_KK);
       if (!key) return;
-      const res = await fetch(STATS_URL, { headers: { 'x-uno-key': key }, cache: 'no-store' });
+      const res = await fetch(STATS_URL, { headers: { 'x-uno-key': await UnoAuth.proof(key, 'uno-statistik-data') }, cache: 'no-store' });
       if (res.status === 403) {
         sessionStorage.removeItem(_SK);
-        sessionStorage.removeItem('uno_admin_key');
+        sessionStorage.removeItem(_KK);
         document.getElementById('adminGate').classList.add('visible');
         return;
       }

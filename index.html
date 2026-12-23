@@ -530,6 +530,7 @@
   </div>
 </div>
 
+<script src="uno-auth.js"></script>
 <script>
   // POST-only fetch interceptor: extends timeout to 120s + shows thinking message at 15s
   // Only wraps POST to n8n.cloud — background GET/session calls are unaffected (no doubled metrics)
@@ -577,7 +578,9 @@
         const controller = new AbortController();
         const abortTimer = setTimeout(() => controller.abort(), 120000);
         const mergedOpts = Object.assign({}, opts, { signal: controller.signal });
-        return _origFetch(url, mergedOpts)
+        // Ett lösenord i chatten byts mot ett tidsbegränsat bevis innan något skickas
+        return UnoAuth.protectChatBody(mergedOpts.body)
+          .then(function(body) { mergedOpts.body = body; return _origFetch(url, mergedOpts); })
           .then(function(res) { clearThinking(); clearTimeout(abortTimer); return res; })
           .catch(function(err) { clearThinking(); clearTimeout(abortTimer); throw err; });
       }
