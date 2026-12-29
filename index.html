@@ -580,6 +580,7 @@
         const mergedOpts = Object.assign({}, opts, { signal: controller.signal });
         // Ett lösenord i chatten byts mot ett tidsbegränsat bevis innan något skickas
         return UnoAuth.protectChatBody(mergedOpts.body)
+          .then(function(body) { return UnoAuth.addLogin(body, _sb); })
           .then(function(body) { mergedOpts.body = body; return _origFetch(url, mergedOpts); })
           .then(function(res) { clearThinking(); clearTimeout(abortTimer); return res; })
           .catch(function(err) { clearThinking(); clearTimeout(abortTimer); throw err; });

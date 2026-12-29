@@ -36,5 +36,23 @@
     return JSON.stringify(data);
   }
 
-  window.UnoAuth = { keyFromPassword, proof, protectChatBody };
+  // Skickar med Supabase-inloggningens kortlivade token, så att n8n vet vem som frågar.
+  // Används för att räkna frågor per konto. Utan inloggning skickas inget extra.
+  async function addLogin(body, client) {
+    let token = null;
+    try {
+      const { data } = await client.auth.getSession();
+      token = data && data.session && data.session.access_token;
+    } catch (e) { console.error(e); }
+    if (!token) return body;
+    if (body instanceof FormData) { body.set('unoToken', token); return body; }
+    if (typeof body !== 'string') return body;
+    let parsed;
+    try { parsed = JSON.parse(body); } catch (e) { return body; }
+    if (!parsed || typeof parsed !== 'object') return body;
+    parsed.unoToken = token;
+    return JSON.stringify(parsed);
+  }
+
+  window.UnoAuth = { keyFromPassword, proof, protectChatBody, addLogin };
 })();
